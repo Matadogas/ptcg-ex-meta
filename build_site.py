@@ -199,7 +199,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 th{font:600 12px var(--cond);text-transform:uppercase;letter-spacing:.05em;color:var(--muted);background:var(--panel);position:sticky;top:0;white-space:nowrap}
 th.sort{cursor:pointer;user-select:none}th.sort:hover{color:var(--ink)}th.sort[aria-sort]::after{content:' ▾';font-size:10px}th.sort[aria-sort=ascending]::after{content:' ▴'}
-td.n,th.n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+td.n,th.n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}th.n{font-family:var(--cond)}.nw{white-space:nowrap}
 tr:last-child td{border-bottom:0}tbody tr:hover td{background:color-mix(in srgb,var(--chip) 60%,transparent)}
 .muted{color:var(--muted)}.small{font-size:12.5px}
 .tag{font:600 11.5px var(--cond);text-transform:uppercase;letter-spacing:.05em;padding:2px 7px;border-radius:4px;white-space:nowrap}
@@ -289,8 +289,8 @@ def mt(a, b):
 
 def best_worst(a, k=2):
     x = MT[(MT.arch == a) & (MT.opp.isin([o for o in MAIN_ALL if o != a]))].sort_values("adj")
-    worst = [f'{E(names[o])} {pct(p)}' for o, p in zip(x.opp.head(k), x.adj.head(k))]
-    best = [f'{E(names[o])} {pct(p)}' for o, p in zip(x.opp.tail(k + 1)[::-1], x.adj.tail(k + 1)[::-1]) if o != "other"][:k]
+    worst = [f'<span class=nw>{E(names[o])} <b>{pct(p)}</b></span>' for o, p in zip(x.opp.head(k), x.adj.head(k))]
+    best = [f'<span class=nw>{E(names[o])} <b>{pct(p)}</b></span>' for o, p in zip(x.opp.tail(k + 1)[::-1], x.adj.tail(k + 1)[::-1]) if o != "other"][:k]
     return "<br>".join(best), "<br>".join(worst)
 
 
