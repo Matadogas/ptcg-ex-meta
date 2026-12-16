@@ -28,6 +28,8 @@ p{max-width:78ch;text-wrap:pretty;margin:8px 0}
 .pick h3{margin:4px 0 2px;font-size:22px}.pick .ver{color:var(--muted);font-size:14px}
 .pick .big{font:600 40px var(--mono);letter-spacing:-.03em;margin:10px 0 0}.pick .big small{font-size:14px;color:var(--muted);letter-spacing:0;margin-left:6px}
 .pick ul{margin:10px 0 0;padding-left:18px}.pick li{margin:3px 0}
+.pick ul.mus{list-style:none;padding:0;margin-top:4px}.mu{display:inline-block;min-width:34px;text-align:center;font-family:var(--mono);border-radius:4px;padding:0 4px;margin-right:6px}
+.pick .big small{font-family:var(--sans)}
 .cycle{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0;font:500 14px var(--cond)}
 .chip{background:var(--chip);border:1px solid var(--line);border-radius:999px;padding:3px 11px;white-space:nowrap}
 .arrow{color:var(--muted);font-family:var(--mono);font-size:13px}
