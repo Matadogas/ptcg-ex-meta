@@ -37,7 +37,7 @@ names = dict(zip(DT.arch, DT.name))
 OVR = {
     ("bombtar", "with Pidgeot"): "Pidgeot build",
     ("bombtar", "with Jirachi (HL 8), Lapras"): "Jirachi / Lapras build",
-    ("dragtrode-sneasel", "with Strength Charm"): "Strength Charm / Oak build",
+    ("dragtrode-sneasel", "with Strength Charm"): "Oak / Voltorb LM build",
     ("dragtrode-sneasel", "with Voltorb (RG 85)"): "Voltorb RG / Rainbow build",
     ("gardevoir-ex", "with Giant Stump"): "Sceptile ex / Giant Stump build",
     ("gardevoir-ex", "with Holon's Magneton"): "Magneton / Lugia ex build",
@@ -69,6 +69,35 @@ def vshort(arch, v):
             return lab
     first = re.sub(r"^(with|without) ", "", v).split(",")[0]
     return re.sub(r" \([A-Z0-9]+ [0-9A-Z]+\)$", "", first) + " build"
+
+
+LISTS = json.load(open(os.path.join(D, "lists.json")))
+VDESC = {}
+for _f in glob.glob(os.path.join(OUT, "variants_*.csv")):
+    _v = pd.read_csv(_f)
+    if _v.variant.nunique() < 2:
+        continue
+    _a = _v.arch_id.iloc[0] if "arch_id" in _v else os.path.basename(_f)[9:-4].replace("new_", "new:")
+    _cards = set()
+    for _e in _v.entry:
+        _cards |= set(LISTS[_e])
+    for _k, _g in _v.groupby("variant"):
+        _rest = _v[_v.variant != _k]
+        rows_ = []
+        for _c in _cards:
+            fi = _g.entry.map(lambda e: LISTS[e].get(_c, 0) > 0).mean()
+            fo = _rest.entry.map(lambda e: LISTS[e].get(_c, 0) > 0).mean()
+            rows_.append((fi - fo, fi, _c.split("|", 1)[1]))
+        plays = [f"{n} {fi*100:.0f}%" for d, fi, n in sorted(rows_, reverse=True) if d >= 0.4 and fi >= 0.7][:3]
+        skips = [n for d, fi, n in sorted(rows_) if d <= -0.4 and fi <= 0.2][:3]
+        txt = ("Plays " + ", ".join(plays)) if plays else ""
+        if skips:
+            txt += ("; " if txt else "") + "no " + ", ".join(skips)
+        VDESC[(_a, _k)] = txt
+
+
+def vdesc(arch, v):
+    return VDESC.get((arch, v), "")
 
 
 def unit_label(unit):
@@ -160,6 +189,8 @@ p{max-width:78ch;text-wrap:pretty;margin:8px 0}
 .pick h3{margin:4px 0 2px;font-size:22px}.pick .ver{color:var(--muted);font-size:14px}
 .pick .big{font:600 40px var(--mono);letter-spacing:-.03em;margin:10px 0 0}.pick .big small{font-size:14px;color:var(--muted);letter-spacing:0;margin-left:6px}
 .pick ul{margin:10px 0 0;padding-left:18px}.pick li{margin:3px 0}
+.pick ul.mus{list-style:none;padding:0;margin-top:4px}.mu{display:inline-block;min-width:34px;text-align:center;font-family:var(--mono);border-radius:4px;padding:0 4px;margin-right:6px}
+.pick .big small{font-family:var(--sans)}
 .cycle{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0;font:500 14px var(--cond)}
 .chip{background:var(--chip);border:1px solid var(--line);border-radius:999px;padding:3px 11px;white-space:nowrap}
 .arrow{color:var(--muted);font-family:var(--mono);font-size:13px}
@@ -168,7 +199,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 th{font:600 12px var(--cond);text-transform:uppercase;letter-spacing:.05em;color:var(--muted);background:var(--panel);position:sticky;top:0;white-space:nowrap}
 th.sort{cursor:pointer;user-select:none}th.sort:hover{color:var(--ink)}th.sort[aria-sort]::after{content:' ▾';font-size:10px}th.sort[aria-sort=ascending]::after{content:' ▴'}
-td.n,th.n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+td.n,th.n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}th.n{font-family:var(--cond)}.nw{white-space:nowrap}
 tr:last-child td{border-bottom:0}tbody tr:hover td{background:color-mix(in srgb,var(--chip) 60%,transparent)}
 .muted{color:var(--muted)}.small{font-size:12.5px}
 .tag{font:600 11.5px var(--cond);text-transform:uppercase;letter-spacing:.05em;padding:2px 7px;border-radius:4px;white-space:nowrap}
@@ -258,9 +289,9 @@ def mt(a, b):
 
 def best_worst(a, k=2):
     x = MT[(MT.arch == a) & (MT.opp.isin([o for o in MAIN_ALL if o != a]))].sort_values("adj")
-    worst = [f'{E(names[o])} {pct(p)}' for o, p in zip(x.opp.head(k), x.adj.head(k))]
-    best = [f'{E(names[o])} {pct(p)}' for o, p in zip(x.opp.tail(k)[::-1], x.adj.tail(k)[::-1]) if o != "other"]
-    return ", ".join(best), ", ".join(worst)
+    worst = [f'<span class=nw>{E(names[o])} <b>{pct(p)}</b></span>' for o, p in zip(x.opp.head(k), x.adj.head(k))]
+    best = [f'<span class=nw>{E(names[o])} <b>{pct(p)}</b></span>' for o, p in zip(x.opp.tail(k + 1)[::-1], x.adj.tail(k + 1)[::-1]) if o != "other"][:k]
+    return "<br>".join(best), "<br>".join(worst)
 
 
 VE["label"] = VE.unit.map(unit_label)
@@ -284,16 +315,19 @@ def build_index():
     for rank, r, note in [("Best pick", best, "Highest expected win % vs the current field. Few lists so far, so the range is wide."),
                           ("Safest pick", safe, "Most data behind a top result. Many players win with it."),
                           ("Most played", popular, "Largest share of the current field. Beats the safest pick.")]:
-        x = VM[(VM.unit == r.unit) & (VM.opp.isin(VER.unit)) & (VM.opp != "other")]
-        x = x[x.opp.map(dict(zip(VE.unit, VE.share_recent))) >= 0.02].sort_values("adj")
-        beats = "".join(f"<li>Beats {E(unit_label(o))}: <b>{pct(p)}%</b> <span class=muted>({w}-{l})</span></li>" for o, p, w, l in zip(x.opp.tail(3)[::-1], x.adj.tail(3)[::-1], x.W.tail(3)[::-1], x.L.tail(3)[::-1]))
-        loses = "".join(f"<li>Weak to {E(unit_label(o))}: <b>{pct(p)}%</b> <span class=muted>({w}-{l})</span></li>" for o, p, w, l in zip(x.opp.head(2), x.adj.head(2), x.W.head(2), x.L.head(2)) if p < 0.5)
+        share = dict(zip(VE.unit, VE.share_recent))
+        x = VM[(VM.unit == r.unit) & (VM.opp != "other")].copy()
+        x["fs"] = x.opp.map(share)
+        x = x.sort_values("fs", ascending=False).head(6)
+        beats = "".join(f'<li><span class="mu" style="{heat(p, n)}">{pct(p)}</span> vs {E(unit_label(o))} <span class=muted>({w}-{l})</span></li>'
+                        for o, p, w, l, n in zip(x.opp, x.adj, x.W, x.L, x.n))
+        loses = ""
         a = r.unit.split("||")[0]
         picks_html.append(f"""<article class="pick"><div class="rank">{rank}</div>
 <h3><a href="decks/{slug(a)}.html">{E(names.get(a, a))}</a></h3><div class="ver">{E(vshort(a, r.variant) if r.variant else 'Standard list')}</div>
 <div class="big">{pct(r.ev)}%<small>expected win · range {pct(r.ev_lo)} to {pct(r.ev_hi)}</small></div>
 <p class="small muted">{note} {int(r.entries)} lists since 2025, {int(r.pilots)} players, {pct(r.share_recent,1)}% of the field since July.</p>
-<ul class="small">{beats}{loses}</ul></article>""")
+<div class="small muted" style="margin-top:10px">Win % vs the most played decks (record)</div><ul class="small mus">{beats}{loses}</ul></article>""")
     avoid = VER[(VER.ev < 0.48) & (VER.entries_recent >= 8)].sort_values("ev")
     avoid_html = ", ".join(f"{E(l)} ({pct(e)}%)" for l, e in zip(avoid.label, avoid.ev))
 
@@ -305,16 +339,16 @@ def build_index():
         b, w = best_worst(r.arch)
         rows.append([
             (tier_html(r.tier), {"Tier 1": 1, "Tier 2": 2, "Tier 3": 3, "Below field": 4, "Low data": 5}.get(r.tier, 6)),
-            (f'<a href="decks/{slug(r.arch)}.html">{E(r["name"])}</a>', None),
-            (pct(r.share_recent, 1), r.share_recent), (f"<b>{pct(r.ev_recent,1)}</b>", r.ev_recent),
-            (f"{pct(r.ev_lo)} to {pct(r.ev_hi)}", r.ev_lo), (f"{int(r.W26)}-{int(r.L26)}", r.W26 + r.L26),
-            (pct(r.winpct_2026, 1), r.winpct_2026), (int(r.topcuts_2026), r.topcuts_2026), (int(r.titles_2026), r.titles_2026),
-            (int(r.pilots_2026), r.pilots_2026),
-            (f"{pct(r.top_pilot_share_2026)}% <span class=muted>{E(str(r.top_pilot_2026))}</span>", r.top_pilot_share_2026),
-            (b, None), (w, None)])
-    tiers = table([("Tier", "n"), ("Deck", "t"), ("Field % since Jul", "n"), ("Expected win %", "n"), ("90% range", "n"),
-                   ("2026 W-L", "n"), ("2026 win %", "n"), ("2026 top cuts", "n"), ("2026 titles", "n"), ("2026 players", "n"),
-                   ("Top player share", "n"), ("Best matchups", "t"), ("Worst matchups", "t")], rows)
+            (f'<a href="decks/{slug(r.arch)}.html">{E(r["name"])}</a>', None, "white-space:nowrap"),
+            (pct(r.share_recent, 1), r.share_recent),
+            (f"<b>{pct(r.ev_recent,1)}</b> <span class='muted small'>{pct(r.ev_lo)}–{pct(r.ev_hi)}</span>", r.ev_recent),
+            (f"{pct(r.winpct_2026, 1)} <span class='muted small'>{int(r.W26)}-{int(r.L26)}</span>", r.winpct_2026),
+            (f"{int(r.topcuts_2026)} / {int(r.titles_2026)}", r.topcuts_2026),
+            (f"{int(r.pilots_2026)} <span class='muted small' title='{E(str(r.top_pilot_2026))}'>top {pct(r.top_pilot_share_2026)}%</span>", r.pilots_2026),
+            (f"<span class=small>{b}</span>", None), (f"<span class=small>{w}</span>", None)])
+    tiers = table([("Tier", "n"), ("Deck", "t"), ("Field %", "n"), ("Expected win % (range)", "n"),
+                   ("2026 win % (W-L)", "n"), ("2026 top cuts / titles", "n"), ("2026 players", "n"),
+                   ("Best vs", "t"), ("Worst vs", "t")], rows)
 
     # versions
     vrows = []
@@ -322,7 +356,7 @@ def build_index():
         a = r.unit.split("||")[0]
         sig = r.variant if isinstance(r.variant, str) and r.variant else ""
         vrows.append([(f'<a href="decks/{slug(a)}.html">{E(names.get(a, a))}</a>', None),
-                      (E(vshort(a, sig)) + (f'<div class="small muted">{E(sig)}</div>' if sig else ""), None),
+                      (E(vshort(a, sig)) + (f'<div class="small muted">{E(vdesc(a, sig))}</div>' if sig else ""), None),
                       (int(r.entries), r.entries), (pct(r.share_recent, 1), r.share_recent),
                       (f"<b>{pct(r.ev,1)}</b>", r.ev), (f"{pct(r.ev_lo)} to {pct(r.ev_hi)}", r.ev_lo),
                       (pct(r.p_best), r.p_best), (int(r.pilots), r.pilots)])
@@ -436,13 +470,13 @@ def build_index():
 <h3>Meta loop</h3>
 <div class="cycle"><span class="chip">Rayler</span><span class="arrow">beats</span><span class="chip">Gardevoir δ, Banette, Scizor, Arcanine ex, Flygon δ</span></div>
 <div class="cycle"><span class="chip">Bombtar · Pidgeot build</span><span class="arrow">beats</span><span class="chip">Rayler</span></div>
-<div class="cycle"><span class="chip">Dragtrode Sneasel · Strength Charm build</span><span class="chip">Arcanine ex</span><span class="arrow">beat</span><span class="chip">Bombtar · Pidgeot build</span></div>
+<div class="cycle"><span class="chip">Dragtrode Sneasel · Oak / Voltorb LM build</span><span class="chip">Arcanine ex</span><span class="arrow">beat</span><span class="chip">Bombtar · Pidgeot build</span></div>
 <div class="cycle"><span class="chip">Rayler</span><span class="arrow">beats</span><span class="chip">Arcanine ex</span></div>
 <p><b>Avoid:</b> {avoid_html}.</p>
 </section>
 
 <section id="tiers"><h2>Tier list</h2>
-<p class="sub">Whole archetypes. Tier 1 = expected win % of 55 or more, with the 90% range above 50.</p>
+<p class="sub">Whole archetypes. Field % = share of decklists since July 2026. Tier 1 = expected win % of 55 or more, with the 90% range above 50.</p>
 {tiers}
 <p class="small muted">Raw win % can mislead. Bombtar wins {pct(bt.winpct_2026)}% of 2026 matches, but its players are the strongest in the field
 (average rating {bt.avg_pilot_skill:+.2f} vs {DT[DT.arch=='rayler'].avg_pilot_skill.iloc[0]:+.2f} for Rayler), and one player made {pct(bt.top_pilot_share_2026)}% of its 2026 entries.
@@ -527,8 +561,13 @@ def build_deck(a):
                       (f"{pct(m.adj_lo)} to {pct(m.adj_hi)}", m.adj_lo), (f"{int(m.W)}-{int(m.L)}-{int(m['T'])}", m.n),
                       (pct(m.raw), m.raw), (int(m.n_2026), m.n_2026), (pct(m.raw_2026) if m.n_2026 else "–", m.raw_2026 if m.n_2026 else None),
                       (pct(m.fs, 1), m.fs)])
-    mtab = table([("Opponent", "t"), ("Verdict", "n"), ("Adjusted win %", "n"), ("90% range", "n"), ("Record W-L-T", "n"),
-                  ("Raw win %", "n"), ("2026 matches", "n"), ("2026 raw win %", "n"), ("Opp. field % since Jul", "n")], mrows)
+    hdr = [("Opponent", "t"), ("Verdict", "n"), ("Adjusted win %", "n"), ("90% range", "n"), ("Record W-L-T", "n"),
+           ("Raw win %", "n"), ("2026 matches", "n"), ("2026 raw win %", "n"), ("Opp. field % since Jul", "n")]
+    keep = ((x.n >= 8) | (x.fs >= 0.01)).values
+    mtab = table(hdr, [r_ for r_, k_ in zip(mrows, keep) if k_])
+    rest = [r_ for r_, k_ in zip(mrows, keep) if not k_]
+    if rest:
+        mtab += f"<details><summary>{len(rest)} rarely met decks</summary>{table(hdr, rest)}</details>"
     ver_html = card_html = usage_html = ref_html = ""
     if rep:
         V = pd.DataFrame(rep["variants"])
@@ -536,7 +575,7 @@ def build_deck(a):
         if len(V):
             vrows = []
             for _, v in V.iterrows():
-                cells = [(f"<b>{E(vshort(a, v.variant))}</b>" + (f'<div class="small muted">{E(v.variant)}</div>' if v.variant != "Stock" else ""), None),
+                cells = [(f"<b>{E(vshort(a, v.variant))}</b>" + (f'<div class="small muted">{E(vdesc(a, v.variant))}</div>' if v.variant != "Stock" else ""), None),
                          (int(v.lists), v.lists), (int(v.lists_2026), v.lists_2026), (int(v.pilots), v.pilots),
                          (f"{pct(v.top_pilot_share)}% <span class=muted>{E(str(v.top_pilot))}</span>", v.top_pilot_share),
                          (int(v.matches), v.matches), (pct(v.winpct, 1), v.winpct),
@@ -624,7 +663,7 @@ def build_deck(a):
 <div><b>{pct(r.ev_lo)} to {pct(r.ev_hi)}</b><span>90% range</span></div><div><b>{pct(r.share_recent,1)}%</b><span>field since Jul</span></div>
 <div><b>{int(r.W26)}-{int(r.L26)}</b><span>2026 record</span></div><div><b>{int(r.topcuts_2026)}</b><span>2026 top cuts</span></div>
 <div><b>{int(r.titles_2026)}</b><span>2026 titles</span></div><div><b>{int(r.entries)}</b><span>lists, all years</span></div></div>
-<h2>Matchups</h2><p class="sub">Sorted worst to best. Adjusted = at equal player skill.</p>{mtab}
+<h2>Matchups</h2><p class="sub">Sorted worst to best. Adjusted = at equal player skill. Favored = 55+, unfavored = 45 or less.</p>{mtab}
 {ver_html}{card_html}{ref_html}{usage_html}"""
     return page(f"{title} | EX Meta", body, 1)
 
